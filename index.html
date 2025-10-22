@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Game.IO</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #333;
+            font-family: 'Press Start 2P', cursive, monospace; /* Pixel font aesthetic */
+            color: #eee;
+            flex-direction: column;
+            position: relative; /* For absolute positioning of settings/game-over */
+            overflow: hidden; /* Prevent scrolling if elements go out of bounds */
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            color: #0f0;
+            text-shadow: 0 0 5px #0f0;
+            text-align: center;
+        }
+
+        #game-wrapper { /* Wrapper to hold canvas and score */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 20px; /* Space below the game area */
+        }
+
+        canvas {
+            background-color: #000;
+            border: 5px solid #0f0;
+            display: block;
+            margin: 0 auto;
+            cursor: default; /* Default cursor, will change based on control type */
+        }
+
+        #score {
+            margin-top: 15px;
+            font-size: 1.2em;
+            color: #0f0;
+            text-shadow: 0 0 3px #0f0;
+        }
+
+        /* Main action buttons (Start Game, Settings) */
+        .main-action-buttons {
+            margin-top: 20px; /* Space above these buttons */
+            display: flex;
+            gap: 15px; /* Space between buttons */
+            justify-content: center;
+        }
+
+        .main-action-buttons button, .game-overlay button {
+            padding: 10px 20px;
+            font-size: 1em;
+            background-color: #0f0;
+            color: #000;
+            border: none;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.3s ease, transform 0.1s ease;
+        }
+
+        .main-action-buttons button:hover, .game-overlay button:hover {
+            background-color: #0c0;
+            transform: translateY(-2px);
+        }
+        .main-action-buttons button:active, .game-overlay button:active {
+            transform: translateY(0);
+        }
+
+        /* Overlays (Game Over, Settings) */
+        .game-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            padding: 20px 40px;
+            border: 3px solid #f00; /* Default red for game over */
+            text-align: center;
+            font-size: 1.5em;
+            color: #f00;
+            box-shadow: 0 0 15px #f00;
+            border-radius: 10px;
+            z-index: 1000;
+            min-width: 300px; /* Ensure a minimum width */
+            box-sizing: border-box;
+        }
+        .game-overlay.hidden {
+            display: none;
+        }
+
+        .game-overlay h2 {
+            margin-top: 0;
+            color: #0f0;
+            font-size: 1.8em;
+            text-shadow: 0 0 5px #0f0;
+        }
+
+        /* Settings Page Specific Styles */
+        #settings-page {
+            border-color: #00f; /* Blue border for settings */
+            color: #0ff;
+            box-shadow: 0 0 15px #00f;
+        }
+
+        #settings-page label {
+            display: block;
+            margin: 15px 0 5px;
+            font-size: 1em;
+            color: #0ff;
+        }
+
+        #settings-page input[type="color"] {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            width: 70px;
+            height: 30px;
+            border: 2px solid #0ff;
+            background-color: transparent;
+            cursor: pointer;
+            vertical-align: middle;
+            border-radius: 5px;
+        }
+        #settings-page input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 3px;
+        }
+        #settings-page input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+
+        #settings-page .control-options {
+            text-align: left;
+            margin-top: 20px;
+            padding: 10px;
+            border: 1px solid #0ff;
+            border-radius: 5px;
+        }
+        #settings-page .control-options label {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            cursor: pointer;
+            font-size: 0.9em;
+            color: #0ff; /* Ensure radio labels are visible */
+        }
+        #settings-page .control-options input[type="radio"] {
+            margin-right: 10px;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #0ff;
+            border-radius: 50%;
+            outline: none;
+            transition: background-color 0.2s;
+            flex-shrink: 0; /* Prevent radio buttons from shrinking */
+        }
+        #settings-page .control-options input[type="radio"]:checked {
+            background-color: #0ff;
+            border-color: #0ff;
+        }
+
+        /* Mobile Controls Overlay */
+        #mobile-controls {
+            display: none; /* Hidden by default via JS and active class */
+            position: fixed;
+            bottom: 20px;
+            width: 100%;
+            display: grid;
+            grid-template-areas:
+                ". up ."
+                "left . right"
+                ". down .";
+            grid-template-columns: 1fr auto 1fr;
+            grid-template-rows: auto auto auto;
+            justify-items: center;
+            align-items: center;
+            padding: 10px;
+            box-sizing: border-box;
+            z-index: 999; /* Below game-over/settings */
+            pointer-events: none; /* Allows clicks to pass through if not active */
+        }
+        #mobile-controls.active {
+            display: grid;
+            pointer-events: auto; /* Enable clicks when active */
+        }
+
+        .control-button {
+            width: 60px;
+            height: 60px;
+            background-color: rgba(0, 100, 0, 0.7);
+            color: #fff;
+            border: 2px solid #0f0;
+            border-radius: 50%;
+            font-size: 1.5em;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none; /* Prevent text selection */
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        .control-button:active {
+            background-color: rgba(0, 200, 0, 0.9);
+            transform: scale(0.95);
+        }
+
+        #btn-up { grid-area: up; }
+        #btn-left { grid-area: left; }
+        #btn-right { grid-area: right; }
+        #btn-down { grid-area: down; }
+
+        /* Media queries for responsiveness */
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 1.5em;
+                margin-bottom: 10px;
+            }
+            canvas {
+                width: 95vw; /* Make canvas responsive */
+                height: 95vw;
+                max-width: 350px;
+                max-height: 350px;
+                border-width: 3px;
+            }
+            #score {
+                font-size: 1em;
+            }
+            .game-overlay {
+                padding: 15px 25px;
+                font-size: 1.2em;
+            }
+            .game-overlay h2 {
+                font-size: 1.5em;
+            }
+            .game-overlay button {
+                padding: 8px 15px;
+                font-size: 0.9em;
+                margin: 8px 5px 0;
+            }
+            .main-action-buttons {
+                flex-direction: column; /* Stack buttons vertically on small screens */
+                gap: 10px;
+                margin-top: 15px;
+            }
+            #mobile-controls {
+                bottom: 10px;
+                grid-template-columns: 0.5fr auto 0.5fr;
+            }
+            .control-button {
+                width: 50px;
+                height: 50px;
+                font-size: 1.2em;
+            }
+        }
+    </style>
+    <!-- Optional: Link to a pixel font for better aesthetics -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+</head>
+<body>
+    <h1>Snake Game.IO</h1>
+
+    <div id="game-wrapper"> <!-- Wrapper for game canvas and score -->
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div id="score">Score: 0</div>
+    </div>
+
+    <!-- Main action buttons, positioned clearly below the game wrapper -->
+    <div class="main-action-buttons">
+        <button onclick="startGame()">Start Game</button>
+        <button onclick="showSettings()">Settings</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="game-over" class="game-overlay hidden">
+        <h2>GAME OVER!</h2>
+        <span id="final-score"></span><br>
+        <button onclick="startGame()">Restart</button>
+        <button onclick="showSettings()">Settings</button>
+    </div>
+
+    <!-- Settings Page Overlay -->
+    <div id="settings-page" class="game-overlay hidden">
+        <h2>Settings</h2>
+        <label>Snake Head Color: <input type="color" id="snakeHeadColorPicker" value="#00FF00"></label>
+        <label>Snake Body Color: <input type="color" id="snakeBodyColorPicker" value="#00AA00"></label>
+        <label>Food Color: <input type="color" id="foodColorPicker" value="#FF0000"></label>
+
+        <div class="control-options">
+            <h3>Control Method:</h3>
+            <label><input type="radio" name="controlType" value="keyboard"> Keyboard (WASD / Arrows)</label>
+            <label><input type="radio" name="controlType" value="mouse"> Mouse Click</label>
+            <label><input type="radio" name="controlType" value="buttons"> On-Screen Buttons (For touch devices)</label>
+        </div>
+
+        <button onclick="saveSettings()">Save & Back</button>
+        <button onclick="hideSettings()">Cancel</button>
+    </div>
+
+    <!-- Mobile Controls Overlay - only active/visible when 'buttons' control is selected -->
+    <div id="mobile-controls">
+        <div class="control-button" id="btn-up">&#9650;</div> <!-- Up arrow -->
+        <div class="control-button" id="btn-left">&#9664;</div> <!-- Left arrow -->
+        <div class="control-button" id="btn-right">&#9654;</div> <!-- Right arrow -->
+        <div class="control-button" id="btn-down">&#9660;</div> <!-- Down arrow -->
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const gameWrapper = document.getElementById('game-wrapper');
+        const mainActionButtons = document.querySelector('.main-action-buttons');
+        const gameOverDisplay = document.getElementById('game-over');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const settingsPage = document.getElementById('settings-page');
+        const mobileControls = document.getElementById('mobile-controls');
+
+        // Color pickers
+        const snakeHeadColorPicker = document.getElementById('snakeHeadColorPicker');
+        const snakeBodyColorPicker = document.getElementById('snakeBodyColorPicker');
+        const foodColorPicker = document.getElementById('foodColorPicker');
+
+        // Control type radio buttons
+        const controlTypeRadios = document.querySelectorAll('input[name="controlType"]');
+
+        const gridSize = 20; // Size of each segment of the snake and food
+        let tileCount; // Will be calculated based on canvas width, updated on window load
+
+        let snake = [];
+        let food = {};
+        let dx = 0; // Direction x-coordinate
+        let dy = 0; // Direction y-coordinate
+        let score = 0;
+        let gameInterval;
+        let gameSpeed = 150; // Milliseconds between updates (lower is faster)
+        let changingDirection = false; // Flag to prevent rapid direction changes
+        let gameOver = false;
+        let gameStarted = false; // To differentiate initial load from game restarts
+
+        // Customizable settings (with default values)
+        let customSnakeHeadColor = '#00FF00';
+        let customSnakeBodyColor = '#00AA00';
+        let customFoodColor = '#FF0000';
+        let customControlType = 'keyboard'; // 'keyboard', 'mouse', 'buttons'
+
+        // --- Game Logic Functions ---
+
+        function updateCanvasDimensions() {
+            // Adjust canvas size for responsiveness if on smaller screens
+            if (window.innerWidth < 600) {
+                const size = Math.min(350, window.innerWidth * 0.95);
+                canvas.width = size - (size % gridSize); // Ensure it's a multiple of gridSize
+                canvas.height = size - (size % gridSize);
+            } else {
+                canvas.width = 400;
+                canvas.height = 400;
+            }
+            tileCount = canvas.width / gridSize;
+        }
+
+        // Function to start or restart the game
+        function startGame() {
+            updateCanvasDimensions(); // Re-adjust canvas on game start/restart
+            snake = [
+                { x: Math.floor(tileCount / 2), y: Math.floor(tileCount / 2) } // Center initial position
+            ];
+            dx = 0; // No initial movement, waiting for first input
+            dy = 0;
+            score = 0;
+            scoreDisplay.textContent = `Score: ${score}`;
+            gameOver = false;
+            gameStarted = true;
+            gameOverDisplay.classList.add('hidden');
+            gameWrapper.style.display = 'flex'; // Ensure game elements are visible
+            mainActionButtons.style.display = 'flex'; // Ensure main buttons are visible
+            changingDirection = false;
+            gameSpeed = 150; // Reset speed
+            clearInterval(gameInterval); // Clear any existing interval
+            generateFood();
+            gameInterval = setInterval(gameLoop, gameSpeed); // Start game loop
+            applyControlListeners(); // Apply correct listeners based on settings
+            clearCanvas(); // Initial clear
+            drawFood();
+            drawSnake();
+        }
+
+        // Generate random food position
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * tileCount),
+                y: Math.floor(Math.random() * tileCount)
+            };
+
+            // Ensure food doesn't spawn on the snake
+            for (let i = 0; i < snake.length; i++) {
+                if (food.x === snake[i].x && food.y === snake[i].y) {
+                    generateFood(); // Recalculate if on snake
+                    return;
+                }
+            }
+        }
+
+        // Draw a single segment (snake part or food)
+        function drawSegment(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#000'; // Border for segments
+            ctx.fillRect(x * gridSize, y * gridSize, gridSize, gridSize);
+            ctx.strokeRect(x * gridSize, y * gridSize, gridSize, gridSize);
+        }
+
+        // Draw the entire snake
+        function drawSnake() {
+            for (let i = 0; i < snake.length; i++) {
+                drawSegment(snake[i].x, snake[i].y, (i === 0) ? customSnakeHeadColor : customSnakeBodyColor);
+            }
+        }
+
+        // Draw the food
+        function drawFood() {
+            drawSegment(food.x, food.y, customFoodColor);
+        }
+
+        // Clear the canvas
+        function clearCanvas() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Update game state
+        function update() {
+            if (gameOver) return;
+
+            changingDirection = false;
+
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Check for wall collision
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                endGame();
+                return;
+            }
+
+            // Check for self-collision
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    endGame();
+                    return;
+                }
+            }
+
+            snake.unshift(head); // Add new head to the beginning
+
+            // Check if snake eats food
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreDisplay.textContent = `Score: ${score}`;
+                generateFood(); // Generate new food
+
+                // Increase game speed slightly
+                if (gameSpeed > 50) { // Don't go below a certain speed
+                    gameSpeed -= 5;
+                    clearInterval(gameInterval); // Clear old interval
+                    gameInterval = setInterval(gameLoop, gameSpeed); // Set new faster interval
+                }
+            } else {
+                snake.pop(); // Remove tail if no food eaten
+            }
+        }
+
+        // Main game loop
+        function gameLoop() {
+            clearCanvas();
+            drawFood();
+            drawSnake();
+            update();
+        }
+
+        // End game function
+        function endGame() {
+            gameOver = true;
+            clearInterval(gameInterval);
+            finalScoreDisplay.textContent = `Final Score: ${score}`;
+            gameOverDisplay.classList.remove('hidden');
+        }
+
+        // Function to handle direction changes, checks for valid moves
+        function setSnakeDirection(newDx, newDy) {
+            if (changingDirection || gameOver) return;
+
+            const goingUp = dy === -1;
+            const goingDown = dy === 1;
+            const goingLeft = dx === -1;
+            const goingRight = dx === 1;
+
+            // Prevent reversing direction directly
+            if (newDx === -1 && !goingRight) {
+                dx = newDx; dy = newDy; changingDirection = true;
+            } else if (newDx === 1 && !goingLeft) {
+                dx = newDx; dy = newDy; changingDirection = true;
+            } else if (newDy === -1 && !goingDown) {
+                dx = newDx; dy = newDy; changingDirection = true;
+            } else if (newDy === 1 && !goingUp) {
+                dx = newDx; dy = newDy; changingDirection = true;
+            } else if (dx === 0 && dy === 0) { // Allow any direction if stationary (first move)
+                dx = newDx; dy = newDy; changingDirection = true;
+            }
+        }
+
+        // --- Settings and UI Management Functions ---
+
+        function showSettings() {
+            gameWrapper.style.display = 'none'; // Hide game elements
+            mainActionButtons.style.display = 'none'; // Hide main action buttons
+            gameOverDisplay.classList.add('hidden'); // Hide game over if it was visible
+            settingsPage.classList.remove('hidden');
+            clearInterval(gameInterval); // Pause game
+            
+            // Load current settings into the form
+            snakeHeadColorPicker.value = customSnakeHeadColor;
+            snakeBodyColorPicker.value = customSnakeBodyColor;
+            foodColorPicker.value = customFoodColor;
+
+            controlTypeRadios.forEach(radio => {
+                radio.checked = (radio.value === customControlType);
+            });
+        }
+
+        function hideSettings() {
+            settingsPage.classList.add('hidden');
+            gameWrapper.style.display = 'flex'; // Show game elements
+            mainActionButtons.style.display = 'flex'; // Show main action buttons
+            if (gameStarted && !gameOver) { // Resume game if it was active
+                gameInterval = setInterval(gameLoop, gameSpeed);
+            } else if (!gameStarted) { // If game hasn't started yet, just show main screen
+                // Nothing special needed, gameWrapper and buttons are already shown
+            }
+        }
+
+        function saveSettings() {
+            customSnakeHeadColor = snakeHeadColorPicker.value;
+            customSnakeBodyColor = snakeBodyColorPicker.value;
+            customFoodColor = foodColorPicker.value;
+
+            controlTypeRadios.forEach(radio => {
+                if (radio.checked) {
+                    customControlType = radio.value;
+                }
+            });
+
+            // Save to localStorage
+            localStorage.setItem('snakeHeadColor', customSnakeHeadColor);
+            localStorage.setItem('snakeBodyColor', customSnakeBodyColor);
+            localStorage.setItem('foodColor', customFoodColor);
+            localStorage.setItem('controlType', customControlType);
+
+            applyControlListeners(); // Re-apply listeners based on new control type
+            hideSettings();
+            // If the game is running, immediately update the display with new colors
+            if (gameStarted && !gameOver) {
+                clearCanvas();
+                drawFood();
+                drawSnake();
+            }
+        }
+
+        function loadSettings() {
+            customSnakeHeadColor = localStorage.getItem('snakeHeadColor') || '#00FF00';
+            customSnakeBodyColor = localStorage.getItem('snakeBodyColor') || '#00AA00';
+            customFoodColor = localStorage.getItem('foodColor') || '#FF0000';
+            customControlType = localStorage.getItem('controlType') || 'keyboard';
+            
+            // Set the checked state for the radio buttons immediately after loading
+            controlTypeRadios.forEach(radio => {
+                radio.checked = (radio.value === customControlType);
+            });
+        }
+
+        // --- Control Event Listeners ---
+
+        function removeAllControlListeners() {
+            document.removeEventListener('keydown', handleKeyboardInput);
+            canvas.removeEventListener('click', handleMouseInput);
+            mobileControls.classList.remove('active'); // Hide mobile buttons by removing 'active' class
+            canvas.style.cursor = 'default';
+
+            // Detach button listeners to prevent duplicates
+            document.querySelectorAll('#mobile-controls .control-button').forEach(button => {
+                button.removeEventListener('mousedown', handleMobileButtonDown);
+                button.removeEventListener('mouseup', handleMobileButtonUp);
+                button.removeEventListener('touchstart', handleMobileButtonDown);
+                button.removeEventListener('touchend', handleMobileButtonUp);
+            });
+        }
+
+        function applyControlListeners() {
+            removeAllControlListeners(); // Start clean
+
+            if (customControlType === 'keyboard') {
+                document.addEventListener('keydown', handleKeyboardInput);
+                canvas.style.cursor = 'default';
+            } else if (customControlType === 'mouse') {
+                canvas.addEventListener('click', handleMouseInput);
+                canvas.style.cursor = 'pointer';
+            } else if (customControlType === 'buttons') {
+                mobileControls.classList.add('active'); // Show mobile buttons by adding 'active' class
+                canvas.style.cursor = 'default';
+
+                document.getElementById('btn-up').addEventListener('mousedown', handleMobileButtonDown);
+                document.getElementById('btn-up').addEventListener('touchstart', handleMobileButtonDown);
+                document.getElementById('btn-down').addEventListener('mousedown', handleMobileButtonDown);
+                document.getElementById('btn-down').addEventListener('touchstart', handleMobileButtonDown);
+                document.getElementById('btn-left').addEventListener('mousedown', handleMobileButtonDown);
+                document.getElementById('btn-left').addEventListener('touchstart', handleMobileButtonDown);
+                document.getElementById('btn-right').addEventListener('mousedown', handleMobileButtonDown);
+                document.getElementById('btn-right').addEventListener('touchstart', handleMobileButtonDown);
+
+                // Add touch/mouse up listeners globally or on buttons
+                document.querySelectorAll('#mobile-controls .control-button').forEach(button => {
+                    button.addEventListener('mouseup', handleMobileButtonUp);
+                    button.addEventListener('touchend', handleMobileButtonUp);
+                });
+            }
+        }
+
+        function handleKeyboardInput(e) {
+            const keyPressed = e.key.toLowerCase();
+            if (keyPressed === 'arrowleft' || keyPressed === 'a') {
+                setSnakeDirection(-1, 0);
+            } else if (keyPressed === 'arrowup' || keyPressed === 'w') {
+                setSnakeDirection(0, -1);
+            } else if (keyPressed === 'arrowright' || keyPressed === 'd') {
+                setSnakeDirection(1, 0);
+            } else if (keyPressed === 'arrowdown' || keyPressed === 's') {
+                setSnakeDirection(0, 1);
+            }
+        }
+
+        function handleMouseInput(e) {
+            if (changingDirection || gameOver || !gameStarted) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            if (snake.length === 0) return; // Prevent errors if snake isn't initialized
+
+            const headX = snake[0].x * gridSize + gridSize / 2;
+            const headY = snake[0].y * gridSize + gridSize / 2;
+
+            const diffX = clickX - headX;
+            const diffY = clickY - headY;
+
+            // Determine primary direction based on the larger absolute difference
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                if (diffX < 0) {
+                    setSnakeDirection(-1, 0); // Clicked left of head
+                } else {
+                    setSnakeDirection(1, 0); // Clicked right of head
+                }
+            } else {
+                if (diffY < 0) {
+                    setSnakeDirection(0, -1); // Clicked above head
+                } else {
+                    setSnakeDirection(0, 1); // Clicked below head
+                }
+            }
+        }
+
+        function handleMobileButtonDown(e) {
+            e.preventDefault(); // Prevent scrolling on touch
+            const buttonId = e.currentTarget.id; // Use currentTarget for delegated events
+
+            // If game hasn't started and snake is stationary (dx=0, dy=0),
+            // this first button press also starts the snake moving.
+            // Otherwise, it just changes direction.
+            if (!gameStarted || (dx === 0 && dy === 0)) {
+                 startGame(); // Start the game if it's the very first move
+            }
+
+            if (buttonId === 'btn-up') {
+                setSnakeDirection(0, -1);
+            } else if (buttonId === 'btn-down') {
+                setSnakeDirection(0, 1);
+            } else if (buttonId === 'btn-left') {
+                setSnakeDirection(-1, 0);
+            } else if (buttonId === 'btn-right') {
+                setSnakeDirection(1, 0);
+            }
+        }
+        
+
+        function handleMobileButtonUp(e) {
+            // No specific action needed on button release for this game logic
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            loadSettings(); // Load user preferences
+            updateCanvasDimensions(); // Initial canvas dimension setup
+            clearCanvas(); // Clear canvas initially
+            applyControlListeners(); // Apply initial control listeners based on loaded settings
+            // Ensure the game wrapper and main action buttons are visible on load
+            gameWrapper.style.display = 'flex';
+            mainActionButtons.style.display = 'flex';
+        };
+
+        // Re-adjust canvas size if window is resized
+        window.addEventListener('resize', () => {
+            updateCanvasDimensions();
+            if (gameStarted && !gameOver) { // Redraw game if it's active
+                clearCanvas();
+                drawFood();
+                drawSnake();
+            }
+        });
+
+    </script>
+</body>
+</html>
